@@ -415,6 +415,10 @@ Las pruebas se hicieron del 1 al 2 de diciembre de 2026 sobre la instancia de n8
 
 ![Conversación por Telegram](capturas/telegram-alta-y-baja.png)
 
+**Alta automática: mail de confirmación con el número de socio**
+
+![Mail de confirmación del alta](capturas/mail-confirmacion-alta.png)
+
 **Mail al equipo por una baja**
 
 ![Mail al equipo](capturas/mail-aviso-al-equipo.png)
