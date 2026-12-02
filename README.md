@@ -403,14 +403,6 @@ Las pruebas se hicieron del 1 al 2 de diciembre de 2026 sobre la instancia de n8
 
 ## Capturas
 
-**Canvas del flujo principal**
-
-![Canvas del asistente](capturas/canvas-asistente.png)
-
-**Ejecución exitosa**
-
-![Ejecución exitosa](capturas/ejecucion-exitosa.png)
-
 **Conversación por Telegram: alta y baja programada**
 
 ![Conversación por Telegram](capturas/telegram-alta-y-baja.png)
