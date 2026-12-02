@@ -1,0 +1,70 @@
+{
+  "name": "Avisar error de workflow",
+  "nodes": [
+    {
+      "id": "7781d739-ad2c-444c-a985-d00926143ff9",
+      "name": "Cuando falla un workflow",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "8adeebb3-271c-4540-a44a-2cc1b64c1069",
+      "name": "Avisar por mail",
+      "webhookId": "0c8f93df-a815-4df3-ac69-aca19c250d1d",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "agustingebelin1@gmail.com",
+        "subject": "={{ `Falló el workflow \"${$json.workflow.name}\"` }}",
+        "emailType": "html",
+        "message": "={{ `<div style=\"font-family:Arial,sans-serif;font-size:14px\"><p>Falló el workflow <b>${$json.workflow.name}</b>.</p><p><b>Nodo:</b> ${$json.execution.lastNodeExecuted || 'desconocido'}<br><b>Error:</b> ${$json.execution.error?.message || 'sin detalle'}</p><p><a href=\"${$json.execution.url}\">Ver la ejecución en n8n</a></p></div>` }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vn6Pm2ABwC1bTTZh",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Cuando falla un workflow": {
+      "main": [
+        [
+          {
+            "node": "Avisar por mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "timezone": "America/Montevideo",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "cKqF8RudzgGqUxMP"
+}

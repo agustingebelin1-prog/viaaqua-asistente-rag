@@ -1,0 +1,346 @@
+{
+  "name": "Viaaqua · Tool: programar baja",
+  "nodes": [
+    {
+      "id": "28ce340a-8b35-4f46-885c-25fa187887eb",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -280
+      ],
+      "parameters": {
+        "width": 1240,
+        "height": 640,
+        "color": 3,
+        "content": "## Herramienta del agente: programar baja\nLa usa el **Asistente Viaaqua** solo después de que el socio confirmó la baja, y solo por **Telegram** (su cuenta ya está vinculada: por el formulario cualquiera podría escribir el email de otra persona).\nGuarda `fecha_baja` = hoy + 30 días (el aviso que pide la regla) y el motivo en la pestaña Contactos. Hasta esa fecha sigue siendo socio; después el asistente lo trata como ex socio.\nSi ya tenía una baja programada, no cambia nada.\n**Entradas:** telegram_id, motivo. **Salida:** ok, fecha_baja y mensaje."
+      }
+    },
+    {
+      "id": "e3c04797-e227-4615-b0af-2676cebabdaf",
+      "name": "Al ser llamado por el agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "telegram_id",
+              "type": "string"
+            },
+            {
+              "name": "motivo",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "1794d970-18f6-4657-a08b-9911e17e8630",
+      "name": "Leer contactos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "f060df6b-a186-4968-9f8e-4df15c516769",
+      "name": "Preparar baja",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Programa la baja con 30 días de aviso, solo para un socio activo identificado por su Telegram vinculado.\nconst entrada = $('Al ser llamado por el agente').first().json;\nconst telegramId = String(entrada.telegram_id || '').trim();\nconst motivo = String(entrada.motivo || '').trim() || 'sin indicar';\nconst filas = $input.all().map(item => item.json).filter(fila => fila.row_number);\nconst rechazar = (mensaje) => [{ json: { ok: false, programar: false, mensaje } }];\n\nif (!telegramId) return rechazar('La baja automática solo funciona por Telegram. Por el formulario web la confirma una persona del equipo.');\nconst socio = filas.find(fila => String(fila.telegram_id || '') === telegramId && fila.estado === 'activo' && fila.numero_socio);\nif (!socio) return rechazar('No encontré un socio activo vinculado a esta cuenta de Telegram, así que no se puede programar la baja.');\n\nconst aTexto = (iso) => iso.split('-').reverse().join('/');\nif (socio.fecha_baja) {\n  return [{ json: { ok: true, programar: false, fecha_baja: aTexto(String(socio.fecha_baja)),\n    mensaje: 'Ya tenía la baja programada para el ' + aTexto(String(socio.fecha_baja)) + '. No se cambió nada.' } }];\n}\nconst fechaBaja = $now.plus({ days: 30 }).toFormat('yyyy-MM-dd');\nreturn [{ json: { ok: true, programar: true, row_number: socio.row_number, fecha_baja_iso: fechaBaja, motivo,\n  fecha_baja: aTexto(fechaBaja), numero_socio: socio.numero_socio, nombre: socio.nombre } }];"
+      }
+    },
+    {
+      "id": "826d08ac-a87c-477e-af14-a51d9018de8c",
+      "name": "¿Hay que guardarla?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "45b48246-e908-4ace-a1ce-01797a799455",
+              "leftValue": "={{ $json.programar }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "e27a4c09-e01c-47a1-839b-7e5e77f7cbc7",
+      "name": "Guardar fecha de baja",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "options": {
+          "cellFormat": "RAW"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "fecha_baja": "={{ $json.fecha_baja_iso }}",
+            "motivo_baja": "={{ $json.motivo }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha_baja",
+              "displayName": "fecha_baja",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "motivo_baja",
+              "displayName": "motivo_baja",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "961d6d25-eb83-40a9-948c-6c06b245732e",
+      "name": "Devolver: baja programada",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        0
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f7a8981b-6041-4ec7-ba24-6f39a6e7319f",
+              "name": "ok",
+              "type": "boolean",
+              "value": "={{ true }}"
+            },
+            {
+              "id": "83810f2b-270d-4799-ba17-9b756908cfd7",
+              "name": "fecha_baja",
+              "type": "string",
+              "value": "={{ $('Preparar baja').first().json.fecha_baja }}"
+            },
+            {
+              "id": "2166c815-baca-4351-b3e3-04677d486d33",
+              "name": "mensaje",
+              "type": "string",
+              "value": "={{ 'Baja programada para el ' + $('Preparar baja').first().json.fecha_baja + ' (' + $('Preparar baja').first().json.numero_socio + '). Hasta ese día sigue siendo socio y puede usar todo.' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "8e7b5349-c211-467a-9fcf-d582ae044630",
+      "name": "Devolver: sin cambios",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "9ddd5f37-0430-47d2-a87d-68c27eff831d",
+              "name": "ok",
+              "type": "boolean",
+              "value": "={{ $json.ok }}"
+            },
+            {
+              "id": "1bd97601-893b-48a5-b357-d511a37b3b5e",
+              "name": "fecha_baja",
+              "type": "string",
+              "value": "={{ $json.fecha_baja || '' }}"
+            },
+            {
+              "id": "449a5de0-aea5-45af-a87a-89c5ea9dcf24",
+              "name": "mensaje",
+              "type": "string",
+              "value": "={{ $json.mensaje }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Al ser llamado por el agente": {
+      "main": [
+        [
+          {
+            "node": "Leer contactos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer contactos": {
+      "main": [
+        [
+          {
+            "node": "Preparar baja",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar baja": {
+      "main": [
+        [
+          {
+            "node": "¿Hay que guardarla?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Hay que guardarla?": {
+      "main": [
+        [
+          {
+            "node": "Guardar fecha de baja",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Devolver: sin cambios",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar fecha de baja": {
+      "main": [
+        [
+          {
+            "node": "Devolver: baja programada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "cKqF8RudzgGqUxMP",
+    "timezone": "America/Montevideo",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "0dNWBo4t9p6n9slj"
+}

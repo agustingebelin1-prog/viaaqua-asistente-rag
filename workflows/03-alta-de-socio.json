@@ -1,0 +1,645 @@
+{
+  "name": "Viaaqua · Alta de socio (pago simulado)",
+  "nodes": [
+    {
+      "id": "8e5d8d69-efa8-4e14-808f-f03c6e6e0f79",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -300
+      ],
+      "parameters": {
+        "width": 1600,
+        "height": 700,
+        "color": 4,
+        "content": "## Alta de socio con pago simulado\nEl asistente le pasa este formulario a quien quiere asociarse (por Telegram, con su ID ya cargado en un campo oculto).\nAl enviarlo, el **pago se da por confirmado**: en un caso real, este paso lo dispararía el aviso del medio de pago (por ejemplo Mercado Pago).\nLa persona queda **activa** en la pestaña Contactos con un número de socio nuevo, y le llega la confirmación **por mail**. Nadie tiene que tocar la planilla.\nSi ya estaba en Contactos se actualiza su fila (y conserva su número si ya fue socio); si no, se agrega."
+      }
+    },
+    {
+      "id": "589beec7-1ba5-42d1-bf00-31e5acc7d03a",
+      "name": "Formulario de alta",
+      "webhookId": "ca3a7a25-e8b4-45be-b2d7-d771373907de",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.3,
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "formTitle": "Hacete socio de VIAAQUA",
+        "formDescription": "Elegí tu plan y tu sede. Ejercicio académico: el pago es simulado y no se cobra nada.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Nombre",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Teléfono",
+              "placeholder": "Opcional"
+            },
+            {
+              "fieldLabel": "Plan",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Plan Full"
+                  },
+                  {
+                    "option": "Plan Plus"
+                  },
+                  {
+                    "option": "Plan Regular"
+                  },
+                  {
+                    "option": "Plan PDE"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Sede",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Punta Carretas"
+                  },
+                  {
+                    "option": "Pocitos"
+                  },
+                  {
+                    "option": "Buceo"
+                  },
+                  {
+                    "option": "Malvín"
+                  },
+                  {
+                    "option": "Costa Urbana"
+                  },
+                  {
+                    "option": "Punta del Este"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldLabel": "Medio de pago (simulado)",
+              "fieldType": "dropdown",
+              "requiredField": true,
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Tarjeta de crédito"
+                  },
+                  {
+                    "option": "Tarjeta de débito"
+                  },
+                  {
+                    "option": "Mercado Pago"
+                  }
+                ]
+              }
+            },
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "telegram_id"
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "path": "viaaqua-alta",
+          "buttonLabel": "Pagar y asociarme",
+          "appendAttribution": false
+        }
+      }
+    },
+    {
+      "id": "00a54cea-2bb2-43e3-8ec3-d8abf3596e6d",
+      "name": "Leer contactos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "4790d86d-e4bc-4494-8b77-5a3420b9526f",
+      "name": "Preparar alta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "jsCode": "// Busca si la persona ya está en Contactos (por email o por su Telegram) y le asigna número de socio.\nconst form = $('Formulario de alta').first().json;\nconst email = String(form.Email || '').trim().toLowerCase();\nconst telegramId = String(form.telegram_id || '').trim();\nconst filas = $input.all().map(item => item.json).filter(fila => fila.row_number);\n\nconst porEmail = filas.filter(fila => String(fila.email || '').trim().toLowerCase() === email);\nconst porTelegram = telegramId ? filas.filter(fila => String(fila.telegram_id || '') === telegramId) : [];\n// Si ya fue socio, conserva su número; si no, usa la fila que creó el bot cuando escribió por primera vez.\nconst fila = porEmail.find(f => f.numero_socio) || porTelegram.find(f => f.numero_socio) || porTelegram[0] || porEmail[0] || null;\n\nconst ultimoNumero = filas.reduce((max, f) => {\n  const n = parseInt(String(f.numero_socio || '').replace(/\\D/g, ''), 10);\n  return isNaN(n) ? max : Math.max(max, n);\n}, 0);\nconst numeroSocio = fila && fila.numero_socio ? fila.numero_socio : 'VA-' + String(ultimoNumero + 1).padStart(4, '0');\n\nreturn [{ json: {\n  existe: Boolean(fila),\n  row_number: fila ? fila.row_number : null,\n  numero_socio: numeroSocio,\n  nombre: String(form.Nombre || '').trim(),\n  email,\n  telefono: String(form['Teléfono'] || '').trim() || String((fila && fila.telefono) || ''),\n  telegram_id: telegramId || String((fila && fila.telegram_id) || ''),\n  plan: form.Plan,\n  sede: form.Sede,\n  fecha_alta: $now.toFormat('yyyy-MM-dd'),\n} }];"
+      }
+    },
+    {
+      "id": "88e0171b-fad7-412a-9e48-25530fa402a4",
+      "name": "¿Ya estaba en Contactos?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "1501594f-5174-4615-89bf-61e9c69752c7",
+              "leftValue": "={{ $json.existe }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "1a10ec22-9e20-4bfb-9fb9-c947aaf38f0d",
+      "name": "Activar socio",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $('Preparar alta').first().json.row_number }}",
+            "telegram_id": "={{ $('Preparar alta').first().json.telegram_id }}",
+            "email": "={{ $('Preparar alta').first().json.email }}",
+            "nombre": "={{ $('Preparar alta').first().json.nombre }}",
+            "telefono": "={{ $('Preparar alta').first().json.telefono }}",
+            "plan": "={{ $('Preparar alta').first().json.plan }}",
+            "sede": "={{ $('Preparar alta').first().json.sede }}",
+            "fecha_alta": "={{ $('Preparar alta').first().json.fecha_alta }}",
+            "numero_socio": "={{ $('Preparar alta').first().json.numero_socio }}",
+            "estado": "activo"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "plan",
+              "displayName": "plan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sede",
+              "displayName": "sede",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha_alta",
+              "displayName": "fecha_alta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "numero_socio",
+              "displayName": "numero_socio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "18cca3d4-e1a8-473b-a356-a418bd29bf5d",
+      "name": "Agregar socio",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        880,
+        200
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "telegram_id": "={{ $('Preparar alta').first().json.telegram_id }}",
+            "email": "={{ $('Preparar alta').first().json.email }}",
+            "nombre": "={{ $('Preparar alta').first().json.nombre }}",
+            "telefono": "={{ $('Preparar alta').first().json.telefono }}",
+            "plan": "={{ $('Preparar alta').first().json.plan }}",
+            "sede": "={{ $('Preparar alta').first().json.sede }}",
+            "fecha_alta": "={{ $('Preparar alta').first().json.fecha_alta }}",
+            "numero_socio": "={{ $('Preparar alta').first().json.numero_socio }}",
+            "estado": "activo",
+            "primer_contacto": "={{ $now.toFormat('yyyy-MM-dd HH:mm') }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nombre",
+              "displayName": "nombre",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "telefono",
+              "displayName": "telefono",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "plan",
+              "displayName": "plan",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sede",
+              "displayName": "sede",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha_alta",
+              "displayName": "fecha_alta",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "numero_socio",
+              "displayName": "numero_socio",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "estado",
+              "displayName": "estado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "primer_contacto",
+              "displayName": "primer_contacto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "a606225c-719a-420a-b0c6-ff5ea1b041df",
+      "name": "Mandar confirmación por mail",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000,
+      "onError": "continueRegularOutput",
+      "position": [
+        1100,
+        100
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Preparar alta').first().json.email }}",
+        "subject": "=¡Bienvenido a VIAAQUA! Tu número de socio es {{ $('Preparar alta').first().json.numero_socio }}",
+        "emailType": "text",
+        "message": "=Hola {{ $('Preparar alta').first().json.nombre }}:\n\n¡Ya sos socio de VIAAQUA! Estos son los datos de tu alta:\n\nNúmero de socio: {{ $('Preparar alta').first().json.numero_socio }}\nPlan: {{ $('Preparar alta').first().json.plan }}\nSede: {{ $('Preparar alta').first().json.sede }}\nFecha de alta: {{ $('Preparar alta').first().json.fecha_alta }}\n\nGuardá tu número de socio: te lo pueden pedir en la recepción.\n{{ $('Preparar alta').first().json.telegram_id ? 'Nuestro asistente de Telegram (@VA_demo_AG_bot) ya te reconoce como socio.' : 'Si querés usar nuestro asistente de Telegram (@VA_demo_AG_bot), pasale tu número de socio y este email y te va a reconocer como socio.' }}\n\n¡Te esperamos!\nEquipo VIAAQUA\n\n(Ejercicio académico: el pago es simulado.)",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "vn6Pm2ABwC1bTTZh",
+          "name": "Gmail account"
+        }
+      },
+      "webhookId": "0ba06dd6-1ced-445d-9d9a-bca5e2870f40"
+    },
+    {
+      "id": "6dd074d1-9fa7-42bb-8c1d-875ebd91ff3f",
+      "name": "Confirmación en pantalla",
+      "webhookId": "dc07162b-8609-47ba-a589-d6db9f4eefbd",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1320,
+        100
+      ],
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "¡Ya sos socio de VIAAQUA! 🎉",
+        "completionMessage": "=Tu número de socio es {{ $('Preparar alta').first().json.numero_socio }}. Te mandamos la confirmación a {{ $('Preparar alta').first().json.email }}.",
+        "options": {},
+        "respondWith": "text"
+      }
+    }
+  ],
+  "connections": {
+    "Formulario de alta": {
+      "main": [
+        [
+          {
+            "node": "Leer contactos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer contactos": {
+      "main": [
+        [
+          {
+            "node": "Preparar alta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar alta": {
+      "main": [
+        [
+          {
+            "node": "¿Ya estaba en Contactos?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Ya estaba en Contactos?": {
+      "main": [
+        [
+          {
+            "node": "Activar socio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agregar socio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Activar socio": {
+      "main": [
+        [
+          {
+            "node": "Mandar confirmación por mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agregar socio": {
+      "main": [
+        [
+          {
+            "node": "Mandar confirmación por mail",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mandar confirmación por mail": {
+      "main": [
+        [
+          {
+            "node": "Confirmación en pantalla",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "cKqF8RudzgGqUxMP",
+    "timezone": "America/Montevideo",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "cZhXJOAELtUkH62S"
+}

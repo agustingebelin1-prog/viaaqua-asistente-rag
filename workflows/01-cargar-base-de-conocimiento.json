@@ -1,0 +1,294 @@
+{
+  "name": "Viaaqua · Cargar base de conocimiento",
+  "nodes": [
+    {
+      "id": "5ef5cbff-4c19-424f-84ea-fb3a9fa042cf",
+      "name": "Nota carga",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ],
+      "parameters": {
+        "width": 1180,
+        "height": 220,
+        "color": 5,
+        "content": "## Carga de la base de conocimiento (RAG)\nSe corre a mano cada vez que cambian los documentos. Vacía la tabla de Supabase, baja los dos Google Docs, los corta en fragmentos, los convierte en vectores y los guarda.\nCada fragmento lleva dos marcas: **para_socios** y **para_no_socios**. La Guía del socio solo se marca para socios, así el asistente nunca se la muestra a quien no es socio."
+      }
+    },
+    {
+      "id": "2e736b98-a851-4d94-8502-6eb01e32b929",
+      "name": "Cargar base",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "5ffb1631-56a5-4285-8fd9-aa6d1f0ad68d",
+      "name": "Vaciar la base",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "delete",
+        "tableId": "documents",
+        "filterType": "string",
+        "filterString": "id=gt.0"
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "Xq6TRMOpCBmke0Bs",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "5fd31225-34f7-499b-8063-157cc18339a6",
+      "name": "Documentos a cargar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "executeOnce": true,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "// Documentos que forman la base de conocimiento y para quién es cada uno\nreturn [\n  { json: { documento: 'Información general de VIAAQUA', fileId: '1ywNgkdZ1MXEC2Sf3RcUGLu_RY33k9aDeSLlhkQS9qQY', para_socios: 'true', para_no_socios: 'true' } },\n  { json: { documento: 'Guía del socio', fileId: '1ETYPeH6gpRv0jhuEudygTIzTmdhdNlnECKtKT8QNRNU', para_socios: 'true', para_no_socios: 'false' } },\n];"
+      }
+    },
+    {
+      "id": "66283c66-6ebf-4426-ba3f-9349cbe56239",
+      "name": "Descargar documento",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 3000,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $json.fileId }}"
+        },
+        "options": {
+          "googleFileConversion": {
+            "conversion": {
+              "docsToFormat": "text/markdown"
+            }
+          }
+        }
+      },
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "410NEteQIwQJKnKs",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "id": "0637d6b4-a868-4b3a-9e65-80d11ee74ee6",
+      "name": "Guardar en Supabase",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1.3,
+      "position": [
+        900,
+        0
+      ],
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "documents"
+        },
+        "options": {
+          "queryName": "match_documents"
+        }
+      },
+      "credentials": {
+        "supabaseApi": {
+          "id": "Xq6TRMOpCBmke0Bs",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "id": "1a0d5e84-efd9-42c6-a0a6-3c32af7e884e",
+      "name": "Embeddings OpenAI",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        820,
+        220
+      ],
+      "parameters": {
+        "model": "text-embedding-3-small",
+        "options": {}
+      },
+      "credentials": {
+        "openAiApi": {
+          "id": null,
+          "name": "",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "id": "10e4a2c2-22c5-4f74-9bc7-17fb0a7147ed",
+      "name": "Leer y marcar el documento",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        1000,
+        220
+      ],
+      "parameters": {
+        "dataType": "binary",
+        "binaryMode": "allInputData",
+        "loader": "textLoader",
+        "textSplittingMode": "custom",
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "documento",
+                "value": "={{ $('Documentos a cargar').item.json.documento }}"
+              },
+              {
+                "name": "para_socios",
+                "value": "={{ $('Documentos a cargar').item.json.para_socios }}"
+              },
+              {
+                "name": "para_no_socios",
+                "value": "={{ $('Documentos a cargar').item.json.para_no_socios }}"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "ad46429d-8ac9-4d04-ada0-01dd5f0ef490",
+      "name": "Dividir en fragmentos",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        1080,
+        420
+      ],
+      "parameters": {
+        "chunkSize": 1000,
+        "chunkOverlap": 150,
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Cargar base": {
+      "main": [
+        [
+          {
+            "node": "Vaciar la base",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vaciar la base": {
+      "main": [
+        [
+          {
+            "node": "Documentos a cargar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Documentos a cargar": {
+      "main": [
+        [
+          {
+            "node": "Descargar documento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar documento": {
+      "main": [
+        [
+          {
+            "node": "Guardar en Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Guardar en Supabase",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer y marcar el documento": {
+      "ai_document": [
+        [
+          {
+            "node": "Guardar en Supabase",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Dividir en fragmentos": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Leer y marcar el documento",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "cKqF8RudzgGqUxMP",
+    "timezone": "America/Montevideo",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "AbaiwOoVwZGugeMn"
+}

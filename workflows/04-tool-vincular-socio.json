@@ -1,0 +1,328 @@
+{
+  "name": "Viaaqua · Tool: vincular socio por Telegram",
+  "nodes": [
+    {
+      "id": "73361a45-e853-4f0f-9acb-061a086ca0b2",
+      "name": "Nota",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -260
+      ],
+      "parameters": {
+        "width": 1180,
+        "height": 620,
+        "color": 7,
+        "content": "## Herramienta del agente: vincular socio por Telegram\nLa usa el **Asistente Viaaqua** cuando alguien escribe por Telegram, dice que es socio y no figura con ese Telegram.\nEl agente decide **cuándo** llamarla; este flujo decide **si es válido**: el número de socio y el email tienen que ser de la misma persona.\nEl ID de Telegram no lo elige el agente: lo pasa el flujo principal.\n**Entradas:** numero_socio, email, telegram_id. **Salida:** ok (true/false) y mensaje."
+      }
+    },
+    {
+      "id": "d489f5b4-1bf2-497d-87da-84c2e12f06b8",
+      "name": "Al ser llamado por el agente",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        120
+      ],
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "numero_socio",
+              "type": "string"
+            },
+            {
+              "name": "email",
+              "type": "string"
+            },
+            {
+              "name": "telegram_id",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "6b5a1573-b81e-4d68-9663-67f33b0e41c5",
+      "name": "Leer contactos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        220,
+        120
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "9bce7482-20fa-4979-a247-abc3de93ef0d",
+      "name": "Verificar datos",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        120
+      ],
+      "parameters": {
+        "jsCode": "// Verifica que el número de socio y el email correspondan a la misma persona antes de vincular el Telegram.\nconst entrada = $('Al ser llamado por el agente').first().json;\nconst numero = String(entrada.numero_socio || '').trim().toUpperCase();\nconst email = String(entrada.email || '').trim().toLowerCase();\nconst telegramId = String(entrada.telegram_id || '').trim();\nconst filas = $input.all().map(item => item.json).filter(fila => fila.row_number);\nconst rechazar = (mensaje) => [{ json: { ok: false, mensaje } }];\n\nif (!telegramId) return rechazar('La vinculación solo funciona por Telegram. Por el formulario web el socio se reconoce por su email.');\nif (!numero || !email) return rechazar('Faltan datos: hacen falta el número de socio (VA-0000) y el email con el que se asoció.');\n\nconst socio = filas.find(fila => String(fila.numero_socio || '').trim().toUpperCase() === numero);\nif (!socio || String(socio.email || '').trim().toLowerCase() !== email) {\n  return rechazar('El número de socio y el email no coinciden con ningún socio. Pedile que los revise o que consulte en la recepción de cualquier sede.');\n}\nif (socio.telegram_id && String(socio.telegram_id) !== telegramId) {\n  return rechazar('Ese socio ya tiene otra cuenta de Telegram vinculada. Lo tiene que revisar una persona del equipo.');\n}\nconst otroSocio = filas.find(fila => String(fila.telegram_id || '') === telegramId && fila.row_number !== socio.row_number && fila.numero_socio);\nif (otroSocio) return rechazar('Esta cuenta de Telegram ya está vinculada a otro socio. Lo tiene que revisar una persona del equipo.');\n\nreturn [{ json: { ok: true, row_number: socio.row_number, telegram_id: telegramId, nombre: socio.nombre, plan: socio.plan, sede: socio.sede, estado: socio.estado } }];"
+      }
+    },
+    {
+      "id": "5cadef3c-5bfd-4c73-a28f-354c44283b9b",
+      "name": "¿Coinciden?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "0ba20641-c389-4c2c-8572-fcd683c39162",
+              "leftValue": "={{ $json.ok }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "18ec64fa-09df-4cc1-992f-2e38d34281e3",
+      "name": "Guardar Telegram del socio",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 2000,
+      "position": [
+        880,
+        20
+      ],
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1q_bpSJvTJZMHjbWuEIaaQo3oWUI4U7hYtfddpVGzBw8"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "id",
+          "value": "1499435000"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "row_number": "={{ $json.row_number }}",
+            "telegram_id": "={{ $json.telegram_id }}"
+          },
+          "matchingColumns": [
+            "row_number"
+          ],
+          "schema": [
+            {
+              "id": "row_number",
+              "displayName": "row_number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "telegram_id",
+              "displayName": "telegram_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "4QjOBno0DeO0AUFa",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "id": "2f488abb-c5d3-4570-901e-e885afb08b08",
+      "name": "Devolver: vinculado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1080,
+        20
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c0d231a0-2132-4ebf-a7f6-e4ca3f7fd337",
+              "name": "ok",
+              "type": "boolean",
+              "value": "={{ true }}"
+            },
+            {
+              "id": "ff793627-6e09-41bc-ab93-c003e141367a",
+              "name": "mensaje",
+              "type": "string",
+              "value": "={{ 'Vinculado. ' + $('Verificar datos').first().json.nombre + ' es ' + ($('Verificar datos').first().json.estado === 'activo' ? 'socio activo' : 'ex socio') + ' (' + $('Verificar datos').first().json.plan + ', sede ' + $('Verificar datos').first().json.sede + '). Desde su próximo mensaje lo vas a reconocer como tal.' }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "6a37c9b6-a596-4b8e-a589-8f48e7a06ac7",
+      "name": "Devolver: no vinculado",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        220
+      ],
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d8cbadb3-60e6-49d1-ac02-b3acf8fcc8b0",
+              "name": "ok",
+              "type": "boolean",
+              "value": "={{ false }}"
+            },
+            {
+              "id": "d26c3fd8-8450-4576-a364-2515ab5f07da",
+              "name": "mensaje",
+              "type": "string",
+              "value": "={{ $json.mensaje }}"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Al ser llamado por el agente": {
+      "main": [
+        [
+          {
+            "node": "Leer contactos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer contactos": {
+      "main": [
+        [
+          {
+            "node": "Verificar datos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verificar datos": {
+      "main": [
+        [
+          {
+            "node": "¿Coinciden?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Coinciden?": {
+      "main": [
+        [
+          {
+            "node": "Guardar Telegram del socio",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Devolver: no vinculado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Telegram del socio": {
+      "main": [
+        [
+          {
+            "node": "Devolver: vinculado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "errorWorkflow": "cKqF8RudzgGqUxMP",
+    "timezone": "America/Montevideo",
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "id": "7eXGyrf50Vag3JNc"
+}
